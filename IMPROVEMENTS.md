@@ -20,3 +20,4 @@ Decisions: `done`, `declined`, `deferred`, or `pending` (agreed, not yet applied
 | 2026-12-24 | Match herdr, tmux, and Ghostty colors | declined | Cosmetic; the user cares about workflow |
 | 2026-12-24 | Move to the Herdr macOS app | pending | Trial: new agent work in the app, CLI as fallback |
 | 2026-12-24 | Put Herdr app settings (settings.json, keys.json) in dotfiles | deferred | Revisit about 2027-01-07 if the app is still the main workspace; first check the app keeps Stow symlinks when it saves |
+| 2026-12-24 | Match the installed Claude Code cask to the Brewfile (`claude-code@latest`; `claude-code` stable is installed) | pending | Every daily `brew bundle` fails until fixed. Swap casks when no Claude sessions are running: `brew uninstall --cask claude-code && brew install --cask claude-code@latest` |
