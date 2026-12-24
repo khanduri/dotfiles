@@ -14,6 +14,11 @@ focus_pane_down = "prefix+j"
 focus_pane_up = "prefix+k"
 focus_pane_right = "prefix+l"
 reload_config = "prefix+shift+r"
+# Same key as tmux's last-pane; prefix+tab keeps cycling panes.
+last_pane = "prefix+semicolon"
+# Jump between agents across workspaces, beside the pane keys on j/k.
+next_agent = "prefix+shift+j"
+previous_agent = "prefix+shift+k"
 
 [theme]
 name = "catppuccin"
@@ -22,6 +27,12 @@ name = "catppuccin"
 agent_panel_sort = "spaces"
 tab_bar_position = "bottom"
 tab_bar_right = [{ type = "zoom" }, { type = "hostname" }, { type = "datetime", format = "%H:%M" }]
+status_indicators = "symbols"
+
+# Alert when a background agent finishes or needs input. Ghostty turns the
+# terminal request into a desktop notification, and it also works over SSH.
+[ui.toast]
+delivery = "terminal"
 
 [advanced]
 scrollback_limit_bytes = 10000000

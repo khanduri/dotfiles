@@ -107,7 +107,15 @@ This skips Stow ownership checks; private overrides still need their own validat
 For the optional tmux fallback, run `stow tmux`. On a server, install just the
 available tools and use `stow vim tmux`; the macOS Brewfile is not required there.
 Herdr and tmux use Ctrl-A, then `v`/`s` to split and `h`/`j`/`k`/`l` to focus panes.
-Herdr uses Ctrl-A Shift-R to reload and Ctrl-A comma for settings.
+Herdr uses Ctrl-A Shift-R to reload and Ctrl-A comma for settings. Ctrl-A `;` returns
+to the last pane, and Ctrl-A Shift-J/Shift-K jump to the next or previous agent.
+Herdr sends a desktop notification through Ghostty when a background agent
+finishes or needs input.
+
+Run `herdr integration install claude` and `herdr integration install codex` once
+per Mac, and again after upgrading Herdr. They add hooks to `~/.claude/settings.json`
+and `~/.codex/`, which this repo does not manage, so Herdr can reopen each agent's
+conversation after a server restart. `dotfiles-doctor` reports stale integrations.
 
 ## Another Mac with private entry points
 
@@ -228,7 +236,9 @@ local Git changes before pulling; do not discard them automatically.
 Existing Stow links immediately reflect content changes; restowing handles added
 and removed files. Open a fresh zsh and Neovim after updates. Reload the VS Code
 window. Herdr reads configuration on restart, or use `herdr server reload-config`
-for an existing server. Reload tmux with Ctrl-A `r`.
+for an existing server. After `brew upgrade herdr`, `herdr status` shows the old server
+as stale until `herdr server stop`; that ends running panes, and agents with an
+integration resume their conversations on the next `herdr`. Reload tmux with Ctrl-A `r`.
 
 ## Stable paths
 

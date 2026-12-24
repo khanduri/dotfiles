@@ -20,6 +20,7 @@ zsh -il
 nvim --headless '+DotfilesInstall' +qa
 dotfiles-code-extensions
 dotfiles-secrets install
+herdr integration install claude && herdr integration install codex
 dotfiles-doctor
 git config --file "$HOME/.gitconfig.local" user.name "Your Name"
 git config --file "$HOME/.gitconfig.local" user.email "your-address@example.com"

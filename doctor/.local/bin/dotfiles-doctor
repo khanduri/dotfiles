@@ -67,6 +67,22 @@ def main():
         report(probe([executable, "+validate-config",
                       "--config-file=" + str(ROOT/"ghostty/.config/ghostty/config.ghostty")]), "shared Ghostty configuration")
 
+    if "herdr" in args.packages:
+        # Validate the shared file, not whatever ~/.config/herdr currently holds.
+        with tempfile.TemporaryDirectory(prefix="dotfiles-doctor-") as temporary:
+            (Path(temporary)/"herdr").mkdir()
+            shutil.copy(ROOT/"herdr/.config/herdr/config.toml", Path(temporary)/"herdr/config.toml")
+            report(probe(["herdr", "config", "check"], env=dict(os.environ, XDG_CONFIG_HOME=temporary)),
+                   "shared Herdr configuration")
+        # Session restore needs each installed agent's integration; reinstall after Herdr upgrades.
+        try:
+            status = subprocess.run(["herdr", "integration", "status"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            status = ""
+        for agent in ("claude", "codex"):
+            if shutil.which(agent):
+                report(f"{agent}: current" in status, f"Herdr {agent} integration current")
+
     if "vscode" in args.packages:
         code = shutil.which("code") or "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
         try:
