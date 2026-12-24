@@ -13,6 +13,8 @@ elif [[ -x /usr/local/bin/brew ]]; then
 fi
 if [[ -n ${HOMEBREW_PREFIX:-} ]]; then
   path=("$HOMEBREW_PREFIX/bin" "$HOMEBREW_PREFIX/sbin" $path)
+  # Formula completions (gh, herdr, ...) land here; OMZ's compinit reads fpath.
+  fpath=("$HOMEBREW_PREFIX/share/zsh/site-functions" $fpath)
 fi
 export GOPATH=${GOPATH:-$HOME/go}
 export GOBIN=${GOBIN:-$GOPATH/bin}

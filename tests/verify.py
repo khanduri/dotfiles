@@ -52,9 +52,12 @@ print SHELL_OK
     print('PASS: shell composition and repeat sourcing')
 
     # Simulate OMZ selecting vi mode before shared startup restores Emacs mode.
+    # OMZ runs compinit, so Homebrew completions must already be on fpath.
     omz = home/'fake-oh-my-zsh'
     omz.mkdir()
-    (omz/'oh-my-zsh.sh').write_text('bindkey -v\n')
+    (omz/'oh-my-zsh.sh').write_text(
+        'bindkey -v\n'
+        '[[ -z ${HOMEBREW_PREFIX:-} ]] || (( ${fpath[(Ie)$HOMEBREW_PREFIX/share/zsh/site-functions]} )) || exit 3\n')
     go_test = '''
 [[ $(bindkey -lL main) == 'bindkey -A emacs main' ]] || exit 1
 [[ $GOPATH == $HOME/custom-go && $GOBIN == $EXPECTED_GOBIN ]] || exit 1
