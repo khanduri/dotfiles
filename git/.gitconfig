@@ -14,10 +14,26 @@
     ff = only
 [push]
     default = simple
+    # First push of a new branch sets its upstream; no --set-upstream needed.
+    autoSetupRemote = true
+[rebase]
+    # fixup!/squash! commits fold in automatically; dirty trees are stashed around it.
+    autosquash = true
+    autoStash = true
+[rerere]
+    # Remember conflict resolutions and reapply them when the same conflict returns.
+    enabled = true
+[branch]
+    sort = -committerdate
+[commit]
+    # Show the staged diff below the message while writing it in an editor.
+    verbose = true
 [color]
     ui = auto
 [diff]
     algorithm = histogram
+    # Lines that moved, rather than changed, get their own colors.
+    colorMoved = default
 [merge]
     conflictStyle = zdiff3
 [include]
