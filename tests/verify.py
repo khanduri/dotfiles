@@ -70,6 +70,27 @@ print GO_OK
         assert 'GO_OK' in run(['/bin/zsh', '-dic', go_test], env=go_env)
     print('PASS: Emacs bindings after OMZ; custom Go paths and GOBIN fallback')
 
+    # thefuck takes ~50ms to initialize, so startup defers it to the first `fuck`.
+    fake_tools = home/'fake-thefuck'
+    fake_tools.mkdir()
+    (fake_tools/'thefuck').write_text(
+        '#!/bin/sh\necho ran >> "$HOME/thefuck-ran"\n'
+        '[ "$1" = --alias ] && echo "fuck() { print LOADED \\$*; }"\n')
+    (fake_tools/'thefuck').chmod(0o755)
+    lazy_test = '''
+source "$DOTFILES_TEST_ROOT/zsh/.zshrc"
+[[ $functions[fuck] == *unfunction* ]] || exit 1
+# Startup puts Homebrew first; keep the fake ahead of a real install.
+path=($FAKE_TOOLS $path)
+[[ $(fuck a b) == 'LOADED a b' ]] || exit 1
+[[ $(cat $HOME/thefuck-ran) == ran ]] || exit 1
+[[ $HISTSIZE == 100000 && $SAVEHIST == 100000 ]] || exit 1
+print LAZY_OK
+'''
+    lazy_env = dict(shell_env, PATH=f'{fake_tools}:/usr/bin:/bin', FAKE_TOOLS=str(fake_tools))
+    assert 'LAZY_OK' in run(['/bin/zsh', '-dic', lazy_test], env=lazy_env)
+    print('PASS: thefuck loads on first use; long history')
+
     standalone = '''
 source "$DOTFILES_TEST_ROOT/zsh/.zshrc"
 (( ! ${+_DOTFILES_ZSH_LOADED} )) || exit 1

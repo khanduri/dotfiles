@@ -35,8 +35,8 @@ avcopy() {
 }
 
 HISTFILE=${HISTFILE:-$HOME/.zsh_history}
-HISTSIZE=10000
-SAVEHIST=10000
+HISTSIZE=100000
+SAVEHIST=100000
 setopt HIST_IGNORE_ALL_DUPS HIST_IGNORE_SPACE SHARE_HISTORY
 export CLICOLOR=1
 export LSCOLORS=GxFxCxDxBxegedabagaced
@@ -62,7 +62,10 @@ if command -v fzf >/dev/null 2>&1; then
   source <(fzf --zsh)
 fi
 command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh)"
-command -v thefuck >/dev/null 2>&1 && eval "$(thefuck --alias)"
+# thefuck takes ~50ms to initialize; define the real `fuck` on first use.
+if command -v thefuck >/dev/null 2>&1; then
+  fuck() { unfunction fuck; eval "$(thefuck --alias)"; fuck "$@"; }
+fi
 [[ -s $HOME/.bun/_bun ]] && source "$HOME/.bun/_bun"
 
 if [[ -r ${HOMEBREW_PREFIX:-}/share/powerlevel10k/powerlevel10k.zsh-theme ]]; then

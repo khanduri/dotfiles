@@ -275,7 +275,9 @@ executable entry points.
 ## Migration notes
 
 Shared shell startup uses Emacs keybindings, preserves existing `GOPATH`/`GOBIN`,
-and initializes zoxide, thefuck, and Bun completions when available. The standalone
+and initializes zoxide and Bun completions when available. thefuck loads the first
+time you run `fuck`, which keeps it out of startup time. History keeps 100,000
+timestamped commands, and Homebrew completions (`gh`, `herdr`, ...) load. The standalone
 aliases file provides `b64e`/`b64d` for base64, `aliasf` to list functions, and
 `ge` for an empty build-trigger commit when Git is installed.
 
