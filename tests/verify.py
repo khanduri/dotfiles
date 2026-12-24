@@ -20,6 +20,34 @@ def run(args, *, env, cwd=ROOT):
     return result.stdout
 
 
+def terminal_session(env):
+    """Run two prompts and exit in an interactive zsh on a real PTY; return its output."""
+    master, slave = pty.openpty()
+    process = subprocess.Popen(['/bin/zsh', '-di'], stdin=slave, stdout=slave, stderr=slave, env=env)
+    os.close(slave)
+    output = bytearray()
+    try:
+        os.write(master, b':\n:\nexit\n')
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if not select.select([master], [], [], 0.1)[0]:
+                continue
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                break  # macOS/Linux signal the closed PTY with EOF or EIO.
+            if not chunk:
+                break
+            output.extend(chunk)
+        assert process.wait(timeout=2) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        os.close(master)
+    return bytes(output)
+
+
 with tempfile.TemporaryDirectory(prefix='dotfiles-check-') as directory:
     home = Path(directory)
     env = {'HOME': str(home), 'PATH': os.environ['PATH'], 'TERM': 'xterm-256color',
@@ -127,32 +155,36 @@ print ALIASES_OK
         (tip_home/'.zshrc').write_text(
             f'source "{tip_source}"\nPROMPT=""\n'
             + ('export DOTFILES_TIPS=0\n' if disabled else ''))
-        master, slave = pty.openpty()
-        process = subprocess.Popen(['/bin/zsh', '-di'], stdin=slave, stdout=slave,
-                                   stderr=slave, env=dict(env, ZDOTDIR=str(tip_home)))
-        os.close(slave)
-        output = bytearray()
-        try:
-            os.write(master, b':\n:\nexit\n')
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline:
-                if not select.select([master], [], [], 0.1)[0]:
-                    continue
-                try:
-                    chunk = os.read(master, 65536)
-                except OSError:
-                    break  # macOS/Linux signal the closed PTY with EOF or EIO.
-                if not chunk:
-                    break
-                output.extend(chunk)
-            assert process.wait(timeout=2) == 0
-        finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
-            os.close(master)
+        output = terminal_session(dict(env, ZDOTDIR=str(tip_home)))
         assert output.count(b' TIP ') == (0 if disabled else 1), output
     print('PASS: one terminal tip per session; private opt-out after sourcing')
+
+    # The daily offer starts once per day, only where the schedule is installed.
+    daily_home = home/'daily-shell'
+    (daily_home/'bin').mkdir(parents=True)
+    offered = daily_home/'offered'
+    (daily_home/'bin/dotfiles-daily').write_text(f'#!/bin/sh\necho "$*" >> "{offered}"\n')
+    (daily_home/'bin/dotfiles-daily').chmod(0o755)
+    (daily_home/'.zshrc').write_text(f'source "{ROOT}/zsh/.config/zsh/daily.zsh"\nPROMPT=""\n')
+    daily_env = dict(env, HOME=str(daily_home), ZDOTDIR=str(daily_home),
+                     XDG_STATE_HOME=str(daily_home/'state'), PATH=f"{daily_home/'bin'}:{env['PATH']}")
+
+    def offers_after_prompt():
+        offered.unlink(missing_ok=True)
+        terminal_session(daily_env)
+        time.sleep(0.5)  # The offer runs in the background.
+        return offered.read_text().split() if offered.exists() else []
+
+    assert offers_after_prompt() == []  # Not scheduled on this machine.
+    (daily_home/'Library/LaunchAgents').mkdir(parents=True)
+    (daily_home/'Library/LaunchAgents/dev.dotfiles.daily.plist').write_text('')
+    assert offers_after_prompt() == ['offer']
+    day = subprocess.run(['/bin/zsh', '-fc', 'zmodload zsh/datetime; strftime %F $(( EPOCHSECONDS - 14400 ))'],
+                         capture_output=True, text=True).stdout.strip()
+    (daily_home/'state/dotfiles-daily').mkdir(parents=True)
+    (daily_home/'state/dotfiles-daily/day').write_text(f'{day} skipped\n')
+    assert offers_after_prompt() == []  # Already handled today.
+    print('PASS: daily offer once per day, only where scheduled')
 
     fixture = home/'history'
     fixture.mkdir()
