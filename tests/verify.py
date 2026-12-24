@@ -127,7 +127,7 @@ print ALIASES_OK
                 process.kill()
                 process.wait()
             os.close(master)
-        assert output.count(b'Tip [') == (0 if disabled else 1), output
+        assert output.count(b' TIP ') == (0 if disabled else 1), output
     print('PASS: one terminal tip per session; private opt-out after sourcing')
 
     fixture = home/'history'

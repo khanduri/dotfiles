@@ -25,6 +25,8 @@ chosen from a local catalog and filtered to tools installed on that Mac. Tips
 cover the shell, editors, navigation, Git, runtimes, and desktop tools; they do
 not inspect usage history or make network requests. Scripts, `zsh -ic` commands,
 and later prompts stay quiet. Random selection can repeat across sessions.
+In terminals, tips have a colored label and highlighted commands, with text
+wrapped to fit. Set `NO_COLOR=1` for plain output; redirected output is also plain.
 
 Use `dotfiles-tip` for another tip, `dotfiles-tip nvim` for a specific tool, or
 `dotfiles-tip --list` to list available topics. Add `export DOTFILES_TIPS=0` to

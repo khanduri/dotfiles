@@ -77,7 +77,48 @@ dotfiles-tip() {
   entry=${available[RANDOM % ${#available} + 1]}
   tool=${entry%%|*}
   message=${entry#*|}
-  print -r -- "Tip [$tool]: $message"
+  # Keep redirected output and terminals that opt out of color plain.
+  if [[ ! -t 1 || $TERM == dumb || -n ${NO_COLOR:-} ]]; then
+    print -r -- "Tip [$tool]: $message"
+    return 0
+  fi
+
+  local reset=$'\e[0m' accent=$'\e[1;36m' muted=$'\e[36m'
+  local word line='' rendered char
+  local -a lines
+  local -i width=$(( ${COLUMNS:-80} - 6 )) in_code=0
+  (( width > 76 )) && width=76
+  (( width < 1 )) && width=1
+  # Wrap before styling so escape sequences never count toward line length.
+  for word in ${(s: :)message}; do
+    if [[ -n $line ]] && (( ${#line} + ${#word} + 1 > width )); then
+      lines+=("$line")
+      line=''
+    fi
+    while (( ${#word} > width )); do
+      lines+=("${word[1,width]}")
+      word=${word[width+1,-1]}
+    done
+    line+="${line:+ }$word"
+  done
+  [[ -n $line ]] && lines+=("$line")
+
+  print -r -- ""
+  print -r -- "  "$'\e[1;30;43m'" TIP $reset  $accent$tool$reset"
+  for line in "${lines[@]}"; do
+    rendered=''
+    (( in_code )) && rendered=$accent
+    for char in "${(@s::)line}"; do
+      if [[ $char == '`' ]]; then
+        (( in_code = ! in_code ))
+        if (( in_code )); then rendered+=$accent; else rendered+=$reset; fi
+      else
+        rendered+=$char
+      fi
+    done
+    print -r -- "  $muted│$reset ${rendered}$reset"
+  done
+  print -r -- ""
 }
 
 # Wait for the first real prompt, after private configuration has also loaded.

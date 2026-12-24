@@ -27,6 +27,11 @@ if ! command -v av >/dev/null 2>&1 && [[ -x '/Applications/Automic Vault.app/Con
   av() { '/Applications/Automic Vault.app/Contents/MacOS/av' "$@"; }
 fi
 
+# Copy one av secret to the clipboard for pasting into forms: avcopy KEY
+avcopy() {
+  av inject "+$1" -- sh -c 'printf %s "$(printenv "$1")" | pbcopy' sh "$1" && echo "copied $1"
+}
+
 HISTFILE=${HISTFILE:-$HOME/.zsh_history}
 HISTSIZE=10000
 SAVEHIST=10000
