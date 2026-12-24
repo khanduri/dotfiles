@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Daily setup sync: pull dotfiles, upgrade Brewfile tools, refresh agent hooks, report suggestions.
+
+A launchd job calls `offer --scheduled` at 4:00. Before 7:00 it runs unattended; later
+(the Mac was asleep), and from the first shell prompt of the day, it asks Run or Skip.
+"""
+import argparse
+from datetime import datetime, timedelta
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[3]
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home()/".local/state")/"dotfiles-daily"
+LABEL = "dev.dotfiles.daily"
+PLIST = Path.home()/"Library/LaunchAgents"/f"{LABEL}.plist"
+DAY_STARTS_HOUR = 4   # Late-night work still counts toward the previous day.
+QUIET_UNTIL_HOUR = 7  # Scheduled runs before this hour assume nobody is at the Mac.
+LOCK_STALE_SECONDS = 3 * 3600
+
+
+def day_key(now):
+    return (now - timedelta(hours=DAY_STARTS_HOUR)).date().isoformat()
+
+
+def asks_first(now, scheduled):
+    return not scheduled or now.hour >= QUIET_UNTIL_HOUR
+
+
+def done_today(now):
+    stamp = STATE/"day"
+    return stamp.is_file() and stamp.read_text().split(" ")[0] == day_key(now)
+
+
+def mark(now, outcome):
+    STATE.mkdir(parents=True, exist_ok=True)
+    (STATE/"day").write_text(f"{day_key(now)} {outcome}\n")
+
+
+def acquire_lock():
+    lock = STATE/"lock"
+    STATE.mkdir(parents=True, exist_ok=True)
+    try:
+        lock.mkdir()
+        return True
+    except FileExistsError:
+        if time.time() - lock.stat().st_mtime < LOCK_STALE_SECONDS:
+            return False
+        lock.touch()  # A crashed run left it behind; take it over.
+        return True
+
+
+def sh(command, timeout=600, **kwargs):
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, **kwargs)
+        return result.returncode, (result.stdout + result.stderr).strip()
+    except subprocess.TimeoutExpired:
+        return 124, f"timed out after {timeout}s"
+    except OSError as error:
+        return 127, str(error)
+
+
+def osascript(lines, *args):
+    if not shutil.which("osascript"):
+        return ""
+    return sh(["osascript", *[a for line in lines for a in ("-e", line)], *args], timeout=1000)[1]
+
+
+def notify(message):
+    osascript(["on run argv", 'display notification (item 1 of argv) with title "Daily setup check"', "end run"], message)
+
+
+def ask(estimate):
+    reply = osascript(["on run argv",
+                       'display dialog (item 1 of argv) with title "Daily setup check" '
+                       'buttons {"Skip today", "Run"} default button "Run" giving up after 900',
+                       "end run"],
+                      f"Pull dotfiles, upgrade Brewfile tools, and review your setup ({estimate}).")
+    if "button returned:Run" in reply:
+        return "run"
+    return "skip" if "button returned:Skip today" in reply else None
+
+
+def estimate():
+    try:
+        return f"about {max(1, round(int((STATE/'seconds').read_text()) / 60))} min"
+    except (OSError, ValueError):
+        return "a few minutes the first time"
+
+
+def pull():
+    # Untracked files never block a fast-forward; only tracked edits do.
+    code, dirty = sh(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"])
+    if code or dirty:
+        return "dotfiles: skipped pull, uncommitted changes" if not code else f"dotfiles: git status failed: {dirty}"
+    code, out = sh(["git", "-C", str(ROOT), "pull", "--ff-only"], timeout=300)
+    return f"dotfiles: {out.splitlines()[-1] if out else 'pulled'}" if not code else f"dotfiles: pull failed: {out}"
+
+
+def upgrade():
+    if not shutil.which("brew"):
+        return "brew: not installed"
+    code, out = sh(["brew", "bundle", "install", f"--file={ROOT/'Brewfile'}"], timeout=1800)
+    changed = [line.split()[1] for line in out.splitlines() if line.startswith(("Upgrading ", "Installing "))]
+    if code:
+        return f"brew: bundle failed: {out.splitlines()[-1] if out else code}"
+    return "brew: upgraded " + ", ".join(changed) if changed else "brew: everything current"
+
+
+def refresh_integrations():
+    if not shutil.which("herdr"):
+        return "herdr: not installed"
+    status = sh(["herdr", "integration", "status"])[1]
+    refreshed = [agent for agent in ("claude", "codex")
+                 if shutil.which(agent) and f"{agent}: current" not in status
+                 and sh(["herdr", "integration", "install", agent])[0] == 0]
+    return "herdr: refreshed " + ", ".join(refreshed) + " integration" if refreshed else "herdr: integrations current"
+
+
+def facts():
+    lines = [f"- {datetime.now():%Y-%m-%d %H:%M}, dotfiles at `{ROOT}`"]
+    doctor = ROOT/"doctor/.local/bin/dotfiles-doctor"
+    lines += ["", "dotfiles-doctor:", "```", sh([sys.executable, str(doctor)], timeout=300)[1], "```"]
+    timings = []
+    for _ in range(3):
+        start = time.monotonic()
+        sh(["zsh", "-i", "-c", "exit"], timeout=30, stdin=subprocess.DEVNULL)
+        timings.append(time.monotonic() - start)
+    lines.append(f"- zsh interactive startup: {min(timings):.2f}s (best of 3)")
+    for tool in ("herdr", "hc", "claude", "codex", "nvim", "git"):
+        if shutil.which(tool):
+            version = sh([tool, "--version"], timeout=30)[1].splitlines()
+            lines.append(f"- {tool}: {version[0] if version else 'version unknown'}")
+    if shutil.which("herdr"):
+        section, status = "", []
+        for line in sh(["herdr", "status"])[1].splitlines():
+            if line and not line[0].isspace():
+                section = line.rstrip(":")
+            elif any(key in line for key in ("version:", "restart_needed:", "stale:")):
+                status.append(f"{section} {line.strip()}")
+        lines.append("- herdr status: " + "; ".join(status))
+    return "\n".join(lines)
+
+
+def review(outcomes, gathered):
+    if not shutil.which("claude"):
+        return "_Claude Code is not installed, so there are no suggestions today._"
+    prompt = ("Use the setup-advisor skill in daily mode to write today's report.\n\n"
+              "Sync results:\n" + "\n".join(f"- {o}" for o in outcomes) + "\n\nFacts:\n" + gathered)
+    # Read-only: release notes for upgraded tools, nothing that edits or installs.
+    tools = "Read,Grep,Glob,Skill,Bash(gh release view:*),Bash(brew info:*)"
+    code, out = sh(["claude", "-p", prompt, "--allowedTools", tools], timeout=1200, cwd=ROOT)
+    return out if not code else f"_The review failed ({code}):_\n\n{out}"
+
+
+def run(now):
+    started = time.monotonic()
+    outcomes = [pull(), upgrade(), refresh_integrations()]
+    report = review(outcomes, facts())
+    reports = STATE/"reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    path = reports/f"{day_key(now)}.md"
+    path.write_text(f"# Setup check {day_key(now)}\n\n" + "\n".join(f"- {o}" for o in outcomes) + "\n\n" + report + "\n")
+    (STATE/"seconds").write_text(str(round(time.monotonic() - started)))
+    mark(now, "ran")
+    notify("; ".join(outcomes) + ". Run dotfiles-daily report for suggestions.")
+    print(path)
+
+
+def install():
+    STATE.mkdir(parents=True, exist_ok=True)
+    home = str(Path.home())
+    PLIST.parent.mkdir(parents=True, exist_ok=True)
+    PLIST.write_bytes(plistlib.dumps({
+        "Label": LABEL,
+        "ProgramArguments": [str(Path(__file__).resolve()), "offer", "--scheduled"],
+        "StartCalendarInterval": {"Hour": DAY_STARTS_HOUR, "Minute": 0},
+        "EnvironmentVariables": {"PATH": f"/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:{home}/.local/bin"},
+        "StandardOutPath": str(STATE/"launchd.log"),
+        "StandardErrorPath": str(STATE/"launchd.log"),
+    }))
+    domain = f"gui/{os.getuid()}"
+    sh(["launchctl", "bootout", f"{domain}/{LABEL}"])
+    code, out = sh(["launchctl", "bootstrap", domain, str(PLIST)])
+    print(f"Scheduled daily at {DAY_STARTS_HOUR}:00: {PLIST}" if not code else f"launchctl failed: {out}")
+    return code
+
+
+def uninstall():
+    sh(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"])
+    PLIST.unlink(missing_ok=True)
+    print("Daily setup check unscheduled.")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=["offer", "run", "skip", "report", "facts", "install", "uninstall"])
+    parser.add_argument("--scheduled", action="store_true", help="called by launchd rather than a person")
+    args = parser.parse_args()
+    now = datetime.now()
+
+    if args.command == "install":
+        return install()
+    if args.command == "uninstall":
+        return uninstall()
+    if args.command == "facts":
+        print(facts())
+        return 0
+    if args.command == "report":
+        reports = sorted((STATE/"reports").glob("*.md"))
+        print(reports[-1].read_text() if reports else "No setup report yet. Run: dotfiles-daily run")
+        return 0
+    if args.command == "skip":
+        mark(now, "skipped")
+        return 0
+    if args.command == "offer" and done_today(now):
+        return 0
+    if not acquire_lock():
+        return 0  # Another offer or run is already in progress.
+    try:
+        choice = "run"
+        if args.command == "offer" and asks_first(now, args.scheduled):
+            choice = ask(estimate())
+        if choice == "run":
+            run(now)
+        elif choice == "skip":
+            mark(now, "skipped")
+    finally:
+        (STATE/"lock").rmdir()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

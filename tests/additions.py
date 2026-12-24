@@ -6,6 +6,7 @@ from pathlib import Path
 import secrets
 import string
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,3 +86,50 @@ with tempfile.TemporaryDirectory(prefix="dotfiles-additions-") as temporary:
     assert run(str(doctor), "--packages", "git").returncode != 0
     assert run(str(doctor), "--private", "--packages", "git").returncode == 0
     print("PASS: doctor detects absent links and supports private entry points")
+
+    # Daily sync: the clock rules, then Skip and Run end to end against fake tools.
+    from datetime import datetime
+    from importlib.machinery import SourceFileLoader
+    daily_path = ROOT / "doctor/.local/bin/dotfiles-daily"
+    sys.dont_write_bytecode = True  # Importing must not leave __pycache__ in a Stow package.
+    daily = SourceFileLoader("dotfiles_daily", str(daily_path)).load_module()
+    assert daily.day_key(datetime(2026, 12, 24, 3, 59)) == "2026-12-23"
+    assert daily.day_key(datetime(2026, 12, 24, 4, 0)) == "2026-12-24"
+    assert not daily.asks_first(datetime(2026, 12, 24, 4, 0), scheduled=True)
+    assert daily.asks_first(datetime(2026, 12, 24, 8, 30), scheduled=True)
+    assert daily.asks_first(datetime(2026, 12, 24, 4, 0), scheduled=False)
+
+    fakes = home / "daily-fakes"
+    fakes.mkdir()
+    calls = home / "daily-calls"
+    scripts = {
+        "osascript": 'case "$*" in *"display dialog"*) echo "button returned:$DIALOG_ANSWER, gave up:false";; esac',
+        "git": 'case "$*" in *pull*) echo "Already up to date.";; esac',
+        "brew": 'echo "Upgrading herdr"',
+        "herdr": 'case "$*" in "integration status") echo "claude: outdated (v10)";; esac',
+        "claude": 'echo "**Today:** all good."',
+    }
+    for name, body in scripts.items():
+        (fakes / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\n{body}\n')
+        (fakes / name).chmod(0o755)
+    daily_env = dict(env, PATH=f"{fakes}:/usr/bin:/bin", XDG_STATE_HOME=str(home / "state"))
+    state = home / "state/dotfiles-daily"
+
+    def daily_cli(*args, answer="Run"):
+        return subprocess.run([str(daily_path), *args], env=dict(daily_env, DIALOG_ANSWER=answer),
+                              capture_output=True, text=True, timeout=120)
+
+    assert daily_cli("offer", answer="Skip today").returncode == 0
+    assert (state / "day").read_text().endswith(" skipped\n")
+    calls.unlink()
+    assert daily_cli("offer").returncode == 0 and not calls.exists()  # Handled today: no dialog.
+    (state / "day").unlink()
+    result = daily_cli("offer")
+    assert result.returncode == 0, result.stderr
+    log = calls.read_text()
+    assert "pull --ff-only" in log and "brew bundle install" in log
+    assert "herdr integration install claude" in log and "install codex" not in log
+    report = daily_cli("report").stdout
+    assert "upgraded herdr" in report and "refreshed claude integration" in report and "**Today:** all good." in report
+    assert (state / "day").read_text().endswith(" ran\n") and not (state / "lock").exists()
+    print("PASS: daily sync day boundary, skip, run, and report")

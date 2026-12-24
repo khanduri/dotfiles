@@ -104,6 +104,24 @@ On a private machine run
 `"$HOME/projects/dotfiles/doctor/.local/bin/dotfiles-doctor" --private`.
 This skips Stow ownership checks; private overrides still need their own validation.
 
+## Daily setup check
+
+`dotfiles-daily install` schedules a daily sync on a Mac; `dotfiles-daily uninstall`
+removes it. At 4:00 it runs unattended. If the Mac was asleep, the first shell prompt
+of the day shows a dialog with Run or Skip today and the last run's duration. A run:
+
+1. Pulls this repo with `--ff-only` when no tracked files have local edits.
+2. Runs `brew bundle install` to install and upgrade Brewfile tools.
+3. Reinstalls stale herdr Claude/Codex integrations.
+4. Runs `dotfiles-daily facts` (doctor, startup time, versions) and asks Claude, with
+   the `setup-advisor` skill and read-only tools, for up to three suggestions.
+
+A notification summarizes the sync; `dotfiles-daily report` prints the full report.
+Pulled files that add Stow links still need a restow; the doctor reports them.
+Suggestions and decisions live in `IMPROVEMENTS.md`, so declined ideas stay closed.
+Run `dotfiles-daily run` any time, or `dotfiles-daily skip` to skip today.
+State and reports live in `~/.local/state/dotfiles-daily/`.
+
 ## Optional fallbacks
 
 For the optional tmux fallback, run `stow tmux`. On a server, install just the

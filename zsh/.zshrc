@@ -75,4 +75,5 @@ elif [[ -r $ZSH/custom/themes/powerlevel10k/powerlevel10k.zsh-theme ]]; then
 fi
 [[ -r $_DOTFILES_ZSH_DIR/.p10k.zsh ]] && source "$_DOTFILES_ZSH_DIR/.p10k.zsh"
 [[ -r $_DOTFILES_ZSH_DIR/.config/zsh/tips.zsh ]] && source "$_DOTFILES_ZSH_DIR/.config/zsh/tips.zsh"
+[[ -r $_DOTFILES_ZSH_DIR/.config/zsh/daily.zsh ]] && source "$_DOTFILES_ZSH_DIR/.config/zsh/daily.zsh"
 return 0
