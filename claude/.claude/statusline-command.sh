@@ -42,12 +42,43 @@ if [ -n "$git_branch" ]; then
   git_display=" | git:${git_branch}"
 fi
 
-# Build rate limit display
-five_h=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
-rate_display=""
-if [ -n "$five_h" ]; then
-  five_int=$(printf "%.0f" "$five_h")
-  rate_display=" | 5h:${five_int}%"
+# Subscription usage windows (only present for Pro/Max/Ultra, after the first API response).
+# Prints e.g. " | 5h:23% (77% left, ↻20:40)" as a badge: green, yellow at <=30% left, red at <=10%.
+format_window() {
+  label=$1 used=$2 resets=$3 reset_fmt=$4
+  [ -n "$used" ] || return 0
+  used_int=$(printf "%.0f" "$used")
+  left_int=$((100 - used_int))
+  [ "$left_int" -lt 0 ] && left_int=0
+  if [ "$left_int" -le 10 ]; then color="1;97;41"
+  elif [ "$left_int" -le 30 ]; then color="1;30;43"
+  else color="1;30;42"; fi
+  reset_txt=""
+  if [ -n "$resets" ]; then
+    reset_txt=", ↻$(date -r "$resets" "$reset_fmt" 2>/dev/null)"
+  fi
+  printf ' | \033[%sm %s:%s%% (%s%% left%s) \033[0m' "$color" "$label" "$used_int" "$left_int" "$reset_txt"
+}
+rate_display=$(
+  format_window "5h" \
+    "$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')" \
+    "$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty')" "+%H:%M"
+  format_window "wk" \
+    "$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empty')" \
+    "$(echo "$input" | jq -r '.rate_limits.seven_day.resets_at // empty')" "+%a %H:%M"
+)
+
+# Share the latest subscription limits with other tools (the Herdr usage badge).
+# Limits are per account, so whichever session reported last is current.
+usage_dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude-usage"
+if echo "$input" | jq -e '.rate_limits | type == "object"' >/dev/null 2>&1; then
+  mkdir -p "$usage_dir"
+  tmp="$usage_dir/.usage.json.$$"
+  if echo "$input" | jq -c --argjson now "$(date +%s)" '.rate_limits + {updated_at: $now}' >"$tmp"; then
+    mv -f "$tmp" "$usage_dir/usage.json"
+  else
+    rm -f "$tmp"
+  fi
 fi
 
 # Build cost display
