@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[3]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--private", action="store_true", help="Skip Stow links on a machine with private entry points")
-    parser.add_argument("--packages", nargs="+", default=["zsh", "nvim", "git", "herdr", "vim", "vscode", "ghostty", "doctor"],
-                        choices=["zsh", "nvim", "git", "herdr", "vim", "vscode", "ghostty", "doctor", "tmux",
+    parser.add_argument("--packages", nargs="+", default=["zsh", "nvim", "git", "herdr", "herdr-app", "vim", "vscode", "ghostty", "doctor"],
+                        choices=["zsh", "nvim", "git", "herdr", "herdr-app", "vim", "vscode", "ghostty", "doctor", "tmux",
                                  "agents", "codex", "claude", "skills"])
     args = parser.parse_args()
     failures = []
@@ -33,7 +33,7 @@ def main():
             return False
 
     dependencies = {"zsh": ["zsh", "fzf"], "nvim": ["nvim", "rg", "fd", "pyright-langserver", "tsc", "gopls", "lua-language-server"],
-                    "git": ["git", "gitleaks"], "herdr": ["herdr"], "vim": ["vim"], "tmux": ["tmux"], "doctor": ["python3"]}
+                    "git": ["git", "gitleaks"], "herdr": ["herdr"], "herdr-app": ["herdr-app"], "vim": ["vim"], "tmux": ["tmux"], "doctor": ["python3"]}
     for command in dict.fromkeys(c for package in args.packages for c in dependencies.get(package, [])):
         report(shutil.which(command) is not None, "command: " + command)
 
@@ -82,6 +82,11 @@ def main():
         for agent in ("claude", "codex"):
             if shutil.which(agent):
                 report(f"{agent}: current" in status, f"Herdr {agent} integration current")
+
+    if "herdr-app" in args.packages:
+        for mod in sorted((ROOT/"herdr-app/.config/herdr-app/mods").iterdir()):
+            report(probe(["herdr-app", "check", str(Path.home()/".config/herdr-app/mods"/mod.name)]),
+                   f"Herdr app mod loads: {mod.name}")
 
     if "vscode" in args.packages:
         code = shutil.which("code") or "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"

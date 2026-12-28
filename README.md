@@ -13,7 +13,7 @@ Install [Homebrew](https://brew.sh), then:
 ```sh
 git clone https://github.com/khanduri/dotfiles.git "$HOME/projects/dotfiles"
 cd "$HOME/projects/dotfiles"
-brew bundle && stow zsh nvim git herdr vim vscode ghostty doctor
+brew bundle && stow zsh nvim git herdr herdr-app vim vscode ghostty doctor
 # Skip this clone if oh-my-zsh is already installed.
 git clone https://github.com/ohmyzsh/ohmyzsh.git "$HOME/.oh-my-zsh"
 zsh -il
@@ -42,9 +42,9 @@ On a Mac using Stow:
 cd "$HOME/projects/dotfiles"
 git pull --ff-only
 brew bundle
-stow -n -v -R zsh nvim git herdr vim vscode ghostty doctor
+stow -n -v -R zsh nvim git herdr herdr-app vim vscode ghostty doctor
 # Review the dry run above, then apply:
-stow -R zsh nvim git herdr vim vscode ghostty doctor
+stow -R zsh nvim git herdr herdr-app vim vscode ghostty doctor
 nvim --headless '+DotfilesInstall' '+Lazy! sync' +qa
 dotfiles-code-extensions
 dotfiles-doctor

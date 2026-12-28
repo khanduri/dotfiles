@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "palette": [
+    { "title": "Show Claude usage", "command": "mod.open", "args": { "name": "usage-badge" }, "words": "limits rate subscription badge" }
+  ]
+}
