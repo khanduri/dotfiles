@@ -19,7 +19,7 @@ One shared, Stow-managed setup for zsh, Neovim, git, Ghostty, Herdr (CLI and mac
 
 ## Waiting on the owner
 
-- Swap the Claude Code cask while no Claude sessions are open: `brew uninstall --cask claude-code && brew install --cask claude-code@latest`. Until then the daily `brew bundle` fails.
+- Nothing blocking.
 
 ## Pointers
 
